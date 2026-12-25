@@ -189,9 +189,9 @@ var DURATIONS=["3分以内","3〜5分","5〜10分","10分以上"];
 var AMOUNTS=["少ない","理想的な量","多い"];
 var COLORS=["黄褐色","茶色","緑色","赤色","黒色","灰白色"];
 var LS_REC="plop_records_v1", LS_SET="plop_settings_v1";
-var VERSION="v4";
+var VERSION="v5";
 function loadRecords(){try{var r=JSON.parse(localStorage.getItem(LS_REC)||"[]");return Array.isArray(r)?r:[]}catch(e){return[]}}
-function saveRecords(r){localStorage.setItem(LS_REC,JSON.stringify(r))}
+function saveRecords(r){try{localStorage.setItem(LS_REC,JSON.stringify(r))}catch(e){toast("保存できませんでした。書き出しでバックアップしてください")}}
 function loadSettings(){try{return JSON.parse(localStorage.getItem(LS_SET)||"{}")}catch(e){return{}}}
 function saveSettings(s){localStorage.setItem(LS_SET,JSON.stringify(s))}
 var records=loadRecords();
@@ -303,7 +303,10 @@ function weeklyChart(){
     });
   }
   pts.sort(function(a,b){return a.t-b.t});
-  if(pts.length>1)s+='<polyline fill="none" stroke="#f4633a" stroke-width="2.5" points="'+pts.map(function(p){return p.x+","+p.y}).join(" ")+'"/>';
+  for(var j=1;j<pts.length;j++){
+    if(pts[j].t-pts[j-1].t<=36*3600000)
+      s+='<line x1="'+pts[j-1].x+'" y1="'+pts[j-1].y+'" x2="'+pts[j].x+'" y2="'+pts[j].y+'" stroke="#f4633a" stroke-width="2.5"/>';
+  }
   pts.forEach(function(p){s+='<circle cx="'+p.x+'" cy="'+p.y+'" r="5" fill="#f4633a"/>'});
   return s+'</svg>';
 }
@@ -360,9 +363,6 @@ function renderHome(){
       +'<h3>'+esc(ins.title)+'</h3><p>'+esc(ins.body)+'</p></div></div></div>';
   });
   var streak=streakDays();
-  html+='<div class="card"><h2>マイルストーン</h2>'
-    +'<div class="sub" style="margin:0">連続記録 <b style="color:var(--ink);font-size:20px">'+streak+'日</b>'
-    +'　・　累計 '+records.filter(function(r){return r.type!==8}).length+'回</div></div>';
   $("#view").innerHTML=html;
 }
 
@@ -489,7 +489,7 @@ function openSheet(rec){
     +'<button class="btn" id="fSave">保存する</button>'
     +'<button class="btn ghost" id="fCancel">キャンセル</button>';
   $("#sheetInner").innerHTML=html;
-  $("#overlay").classList.add("open");$("#sheet").classList.add("open");
+  $("#overlay").classList.add("open");$("#sheet").classList.add("open");document.body.style.overflow="hidden";
   document.querySelectorAll("[data-type]").forEach(function(b){
     b.onclick=function(){draft.type=Number(b.dataset.type);
       document.querySelectorAll("[data-type]").forEach(function(x){x.classList.toggle("on",x===b)});};
@@ -517,12 +517,13 @@ function openSheet(rec){
     var rec2={id:editingId||uid(),at:when.toISOString(),type:draft.type,
       symptoms:draft.symptoms,states:draft.states,duration:draft.duration,
       amount:draft.amount,color:draft.color,memo:$("#fMemo").value.trim()};
+    if(editingId&&draft.types&&draft.types[0]===draft.type){rec2.types=draft.types;rec2.factors=draft.factors}
     if(editingId)records=records.map(function(r){return r.id===editingId?rec2:r});
     else records.push(rec2);
     saveRecords(records);closeSheet();toast("保存しました");render();
   };
 }
-function closeSheet(){$("#overlay").classList.remove("open");$("#sheet").classList.remove("open")}
+function closeSheet(){$("#overlay").classList.remove("open");$("#sheet").classList.remove("open");document.body.style.overflow=""}
 /* ===== chart helpers ===== */
 function barRows(rows){ /* rows: [name,count,pctLabel] */
   var max=Math.max.apply(null,rows.map(function(r){return r[1]}).concat([1]));
@@ -904,8 +905,8 @@ function renderOther(){
         var list=csvToRecords(reader.result);
         if(!list.length)throw new Error("format");
         var seen={};
-        records.forEach(function(r){seen[r.at+"|"+r.type+"|"+(r.memo||"")]=1});
-        var added=list.filter(function(r){return !seen[r.at+"|"+r.type+"|"+(r.memo||"")]});
+        records.forEach(function(r){seen[r.at+"|"+r.type+"|"+(r.memo||"")+"|"+((r.factors||[]).join(","))]=1});
+        var added=list.filter(function(r){return !seen[r.at+"|"+r.type+"|"+(r.memo||"")+"|"+((r.factors||[]).join(","))]});
         if(!confirm(list.length+"件のうち、新規"+added.length+"件を取り込みますか？"))return;
         records=records.concat(added);
         saveRecords(records);toast(added.length+"件を読み込みました");render();
@@ -927,7 +928,7 @@ function renderOther(){
         var data=JSON.parse(reader.result);
         var list=Array.isArray(data)?data:data.records;
         if(!Array.isArray(list))throw new Error("format");
-        list=list.filter(function(r){return r&&r.at&&r.type}).map(function(r){
+        list=list.filter(function(r){return r&&r.at&&r.type&&!isNaN(new Date(r.at).getTime())}).map(function(r){
           return{id:r.id||uid(),at:new Date(r.at).toISOString(),type:Number(r.type),
             symptoms:r.symptoms||[],states:r.states||[],duration:r.duration||"",
             amount:r.amount||"",color:r.color||"",memo:r.memo||"",types:r.types||null,factors:r.factors||null};
@@ -970,7 +971,7 @@ function openDefaults(){
     +'<button class="btn" id="dSave">保存する</button>'
     +'<button class="btn ghost" id="dCancel">キャンセル</button>';
   $("#sheetInner").innerHTML=html;
-  $("#overlay").classList.add("open");$("#sheet").classList.add("open");
+  $("#overlay").classList.add("open");$("#sheet").classList.add("open");document.body.style.overflow="hidden";
   document.querySelectorAll("[data-type]").forEach(function(b){
     b.onclick=function(){draft.type=Number(b.dataset.type);
       document.querySelectorAll("[data-type]").forEach(function(x){x.classList.toggle("on",x===b)});};
