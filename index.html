@@ -43,8 +43,9 @@ header.top .period{font-weight:700;font-size:16px;letter-spacing:.02em}
 .stats3 .v{font-size:34px;font-weight:800;line-height:1.2}
 .stats3 .v small{font-size:18px}
 .insight{display:flex;gap:14px;align-items:flex-start}
-.insight .mark{width:44px;height:44px;border-radius:50%;background:var(--orange);color:#fff;
-  display:grid;place-items:center;font-size:24px;font-weight:800;flex:none}
+.insight .mark{width:44px;height:44px;border-radius:50%;background:var(--chip);color:var(--brown);
+  display:grid;place-items:center;font-size:22px;font-weight:800;flex:none}
+.insight .mark.alert{background:var(--orange);color:#fff}
 .insight h3{margin:2px 0 6px;font-size:17px}
 .insight p{margin:0;color:#4c4438;font-size:14px;line-height:1.6}
 .empty{text-align:center;color:var(--brown);padding:28px 8px;line-height:1.7}
@@ -188,7 +189,7 @@ var DURATIONS=["3分以内","3〜5分","5〜10分","10分以上"];
 var AMOUNTS=["少ない","理想的な量","多い"];
 var COLORS=["黄褐色","茶色","緑色","赤色","黒色","灰白色"];
 var LS_REC="plop_records_v1", LS_SET="plop_settings_v1";
-var VERSION="v3";
+var VERSION="v4";
 function loadRecords(){try{var r=JSON.parse(localStorage.getItem(LS_REC)||"[]");return Array.isArray(r)?r:[]}catch(e){return[]}}
 function saveRecords(r){localStorage.setItem(LS_REC,JSON.stringify(r))}
 function loadSettings(){try{return JSON.parse(localStorage.getItem(LS_SET)||"{}")}catch(e){return{}}}
@@ -318,8 +319,20 @@ function insights(){
       body:"直近30日では"+best+"の記録が最も多く、"+buckets[best]+"回でした。"});
   }
   if(st.count>=3){
-    out.push({title:"理想的な形状は"+st.idealPct+"%",
+    out.push({title:"理想的な形状は"+st.idealPct+"%",alert:st.idealPct<50,
       body:"直近30日のタイプ3・4の割合です。様子を見ておきましょう。"});
+  }
+  var week=calcStats(records,7),flag=week.pooped.filter(function(r){
+    return (r.states||[]).indexOf("血便")>=0||r.color==="赤色"||r.color==="黒色";
+  });
+  if(flag.length){
+    out.unshift({title:"気になる記録があります",alert:true,
+      body:"直近7日に血便・赤色・黒色の記録が"+flag.length+"件あります。続くときは様子を見ておきましょう。"});
+  }
+  var lastRec=sorted().filter(function(r){return r.type!==8})[0];
+  if(lastRec&&(new Date()-new Date(lastRec.at))>=3*864e5){
+    out.unshift({title:"3日以上記録がありません",alert:true,
+      body:"最後の記録は"+fmtDate(new Date(lastRec.at))+"です。"});
   }
   return out.slice(0,2);
 }
@@ -343,7 +356,7 @@ function renderHome(){
     +'<div><div class="k">理想的</div><div class="v">'+st.idealPct+'<small>%</small></div></div>'
     +'</div></div>';
   insights().forEach(function(ins){
-    html+='<div class="card"><div class="insight"><div class="mark">!</div><div>'
+    html+='<div class="card"><div class="insight"><div class="mark'+(ins.alert?" alert":"")+'">'+(ins.alert?"!":"i")+'</div><div>'
       +'<h3>'+esc(ins.title)+'</h3><p>'+esc(ins.body)+'</p></div></div></div>';
   });
   var streak=streakDays();
@@ -555,7 +568,7 @@ function freqDonut(st){
   });
   var colors=["#ddd2bf","#f4633a","#8a6d4f","#1c1a17"],keys=Object.keys(dist);
   var total=keys.reduce(function(a,k){return a+dist[k]},0)||1;
-  var cx=80,cy=80,r=62,circ=2*Math.PI*r,off=0,s='<svg class="chart" viewBox="0 0 320 160" style="max-width:340px;margin:0 auto">';
+  var cx=80,cy=80,r=62,circ=2*Math.PI*r,off=0,s='<svg class="chart" viewBox="0 0 340 160" style="max-width:360px;margin:0 auto">';
   keys.forEach(function(k,i){
     var frac=dist[k]/total;
     if(frac>0){
@@ -563,8 +576,8 @@ function freqDonut(st){
         +' stroke-dasharray="'+(frac*circ)+' '+circ+'" stroke-dashoffset="'+(-off*circ)+'" transform="rotate(-90 '+cx+' '+cy+')"/>';
       off+=frac;
     }
-    s+='<rect x="170" y="'+(28+i*30)+'" width="14" height="14" rx="4" fill="'+colors[i]+'"/>'
-      +'<text x="192" y="'+(40+i*30)+'" style="font-size:14px;fill:#1c1a17">'+k+'　'+dist[k]+'日（'+Math.round(frac*100)+'%）</text>';
+    s+='<rect x="162" y="'+(28+i*30)+'" width="14" height="14" rx="4" fill="'+colors[i]+'"/>'
+      +'<text x="184" y="'+(40+i*30)+'" style="font-size:13px;fill:#1c1a17">'+k+' '+dist[k]+'日（'+Math.round(frac*100)+'%）</text>';
   });
   return s+'</svg><div class="legend">1日あたりの回数の分布</div>';
 }
